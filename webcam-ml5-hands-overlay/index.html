@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Webcam + ML5</title>
+    <style>
+        canvas {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            background-color: transparent;
+        }
+    </style>
+</head>
+
+<body>
+    <video id="webcam"></video>
+    <canvas id="canvas"></canvas>
+    <script src="https://unpkg.com/ml5@1/dist/ml5.js"></script>
+    <script type="module">
+        console.log('Hello World!');
+        const videoElem = document.querySelector('video');
+        const canvasElem = document.querySelector('#canvas');
+        const ctx = canvasElem.getContext('2d');
+
+        const handPose = await ml5.handPose({
+            runtime: 'mediapipe',
+            // flipped: true
+        });
+
+        function gotHands(results, error) {
+            if (error) console.error(error);
+            console.log(results);
+            if (results.length === 0) return;
+
+            ctx.clearRect(0, 0, canvasElem.width, canvasElem.height);
+            for (const hand of results) {
+                for (const keypoint of hand.keypoints) {
+                    ctx.beginPath();
+                    ctx.arc(keypoint.x, keypoint.y, 10, 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+            }
+        }
+
+        let stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                width: 720,
+                height: 720
+            }
+        });
+
+        videoElem.srcObject = stream;
+        videoElem.onloadedmetadata = () => {
+            canvasElem.width = videoElem.videoWidth;
+            canvasElem.height = videoElem.videoHeight;
+            videoElem.play();
+        }
+
+        console.log(handPose, videoElem);
+        handPose.detectStart(videoElem, gotHands);
+
+        document.addEventListener("visibilitychange", async () => {
+            if (document.hidden) {
+                console.log('window blurred');
+                handPose.detectStop();
+                videoElem.pause();
+                stream.getTracks().forEach(track => {
+                    track.stop();
+                });
+            } else {
+                console.log('window focused');
+
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: 720,
+                        height: 720
+                    }
+                });
+                videoElem.srcObject = stream;
+                handPose.detectStart(videoElem, gotHands);
+            }
+        });
+    </script>
+</body>
+
+</html>
